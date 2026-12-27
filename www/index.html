@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Snap-a-dot</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: system-ui, sans-serif; }
+    #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+    .hud { position: fixed; z-index: 2; padding: 6px 10px; border-radius: 10px; background: rgba(0,0,0,0.55); font-size: 13px; }
+    #time { top: 12px; left: 12px; }
+    #weather { top: 12px; right: 12px; }
+    #map { bottom: 12px; left: 12px; }
+    #steps { bottom: 12px; right: 12px; }
+  </style>
+</head>
+<body>
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="scene"></canvas>
+  <div id="time" class="hud">--:--</div>
+  <div id="weather" class="hud">Weather: --</div>
+  <div id="map" class="hud">Map: static</div>
+  <div id="steps" class="hud">Steps: 0</div>
+  <script>
+    const timeEl = document.getElementById('time');
+    const tick = () => { timeEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+    tick(); setInterval(tick, 1000);
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+        .then(s => { document.getElementById('cam').srcObject = s; })
+        .catch(() => {});
+    }
+  </script>
+</body>
+</html>
