@@ -1,0 +1,84 @@
+name: Build Snap-a-dot IPA (iOS 12)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Scaffold Capacitor 3.x & add iOS
+        run: |
+          set -e
+          mkdir -p www/assets
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@3 @capacitor/cli@3 @capacitor/ios@3
+          npx cap init "Snap-a-dot" "com.rowan.snapadot" --web-dir www
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Pin Podfile & Xcode project to iOS 12.0
+        run: |
+          set -e
+          sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '12.0'/" ios/App/Podfile
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("ios/App/App.xcodeproj/project.pbxproj")
+          text = p.read_text()
+          for v in ("13.0", "14.0", "15.0"):
+            text = text.replace(f"IPHONEOS_DEPLOYMENT_TARGET = {v};", "IPHONEOS_DEPLOYMENT_TARGET = 12.0;")
+          p.write_text(text)
+          PY
+          cd ios/App && pod install
+
+      - name: Add permissions & custom icon if present
+        run: |
+          set -e
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Snap-a-dot" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Snap-a-dot" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Camera feed for Snap-a-dot" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string Location for weather and map HUD" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSMotionUsageDescription string Step counter HUD" "$PLIST" 2>/dev/null || true
+
+          if [ -f "assets/icon-only.png" ]; then
+            ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+            cp "assets/icon-only.png" "$ICON_DIR/Icon-App-60x60@2x.png" 2>/dev/null || true
+            cp "assets/icon-only.png" "$ICON_DIR/Icon-App-60x60@3x.png" 2>/dev/null || true
+            cp "assets/icon-only.png" "$ICON_DIR/Icon-Marketing-1024x1024.png" 2>/dev/null || true
+          fi
+
+      - name: Build unsigned .app & package .ipa
+        run: |
+          set -e
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="$(find build/DerivedData/Build/Products/Release-iphoneos -name 'App.app' -maxdepth 1 | head -n 1)"
+          test -n "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" "build/ipa/Payload/Snap-a-dot.app"
+          (cd build/ipa && zip -qr ../Snap-a-dot-unsigned.ipa Payload)
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Snap-a-dot-ipa
+          path: build/Snap-a-dot-unsigned.ipa
+          if-no-files-found: error
