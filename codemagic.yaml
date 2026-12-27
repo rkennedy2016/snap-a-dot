@@ -1,37 +1,8 @@
-workflows:
-  snap-a-dot-ios-12:
-    name: Build Snap-a-dot Unsigned IPA (iOS 12)
-    instance_type: mac_mini_m2
-    max_build_duration: 60
-    environment:
-      node: latest
-      xcode: latest
-      cocoapods: default
-    scripts:
-      - name: Stage web assets into www
-        script: |
-          set -e
-          ls -la
-          test -f www/index.html || { echo "Missing www/index.html"; exit 1; }
-      - name: Init Capacitor 3 & create iOS project
-        script: |
-          set -e
-          npm init -y
-          npm install --no-save @capacitor/core@3 @capacitor/cli@3 @capacitor/ios@3
-          cat << 'EOF' > capacitor.config.json
-          {
-            "appId": "com.snapadot.app",
-            "appName": "Snap-a-dot",
-            "webDir": "www"
-          }
-          EOF
-          npx cap add ios
-          npx cap copy ios
-          ls -la ios/App
       - name: Install CocoaPods
         script: |
           set -e
           test -f ios/App/Podfile || { echo "Missing ios/App/Podfile"; exit 1; }
+          sed -i '' "s/platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/App/Podfile
           (cd ios/App && pod install --repo-update)
           ls -la ios/App/App.xcworkspace
       - name: Build unsigned iOS archive
@@ -46,19 +17,9 @@ workflows:
             -derivedDataPath build/DerivedData \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
-            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            DEPLOYMENT_TARGET_SETTING_NAME=IPHONEOS_DEPLOYMENT_TARGET \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             clean build
-      - name: Package unsigned IPA
-        script: |
-          set -e
-          APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
-          test -n "$APP_PATH"
-          cp -R "$APP_PATH" build/ipa_payload/Payload/
-          cd build/ipa_payload
-          zip -qry ../Snap-a-dot-unsigned.ipa Payload
-    artifacts:
-      - build/Snap-a-dot-unsigned.ipa
-      - build/DerivedData/Logs/Build/*.xcactivitylog
