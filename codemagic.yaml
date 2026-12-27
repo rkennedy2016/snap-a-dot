@@ -4,64 +4,53 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
-      vars:
-        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
-        XCODE_SCHEME: "App"
       node: latest
       xcode: latest
       cocoapods: default
     scripts:
-      - name: Install JS dependencies
+      - name: Stage web assets into www
         script: |
-          if [ -f package.json ]; then
-            npm ci || npm install
-          fi
-      - name: Sync Capacitor iOS project
+          set -e
+          ls -la
+          test -f www/index.html || { echo "Missing www/index.html"; exit 1; }
+      - name: Init Capacitor 3 & create iOS project
         script: |
-          if [ -f package.json ] && grep -q "@capacitor/core" package.json; then
-            npx cap sync ios || npx cap copy ios
-          fi
+          set -e
+          npm init -y
+          npm install --no-save @capacitor/core@3 @capacitor/cli@3 @capacitor/ios@3
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.snapadot.app",
+            "appName": "Snap-a-dot",
+            "webDir": "www"
+          }
+          EOF
+          npx cap add ios
+          npx cap copy ios
+          ls -la ios/App
       - name: Install CocoaPods
         script: |
-          if [ -d "ios/App" ] && [ -f "ios/App/Podfile" ]; then
-            cd ios/App && pod install --repo-update
-          fi
+          set -e
+          test -f ios/App/Podfile || { echo "Missing ios/App/Podfile"; exit 1; }
+          (cd ios/App && pod install --repo-update)
+          ls -la ios/App/App.xcworkspace
       - name: Build unsigned iOS archive
         script: |
           set -e
           mkdir -p build/ipa_payload/Payload
-          if [ -d "ios/App/App.xcworkspace" ]; then
-            xcodebuild \
-              -workspace ios/App/App.xcworkspace \
-              -scheme App \
-              -configuration Release \
-              -sdk iphoneos \
-              -derivedDataPath build/DerivedData \
-              ARCHS=arm64 \
-              ONLY_ACTIVE_ARCH=NO \
-              IPHONEOS_DEPLOYMENT_TARGET=12.0 \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              clean build
-          elif [ -d "ios/App/App.xcodeproj" ]; then
-            xcodebuild \
-              -project ios/App/App.xcodeproj \
-              -scheme App \
-              -configuration Release \
-              -sdk iphoneos \
-              -derivedDataPath build/DerivedData \
-              ARCHS=arm64 \
-              ONLY_ACTIVE_ARCH=NO \
-              IPHONEOS_DEPLOYMENT_TARGET=12.0 \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" \
-              clean build
-          else
-            echo "No Xcode project found under ios/App"
-            exit 1
-          fi
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
       - name: Package unsigned IPA
         script: |
           set -e
